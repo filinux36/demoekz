@@ -1,0 +1,12 @@
+ Правильная последовательность для полной очистки
+Выполните эти команды по порядку:
+
+history -c
+
+unset HISTFILE
+
+
+rm -f ~/.bash_history
+
+
+touch ~/.bash_history
