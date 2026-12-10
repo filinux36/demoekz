@@ -1,0 +1,47 @@
+Последовательность запуска 
+br-srv2.sh
+
+hq-srv
+добавить строчку после выполнения скрипта на br-rtr 
+server=/au-team.irpo/192.168.3.2 
+hq-cli
+добавить в resolv.conf nameserver 192.168.3.2
+
+hq-cli2.sh
+hq-cli
+опционально
+find /var/cache/apt/archives/ -name "alterator-datetime-functions*.rpm"
+apt-get install -f -y
+обязательно
+rpm -Uvh --replacefiles --replacepkgs /var/cache/apt/archives/твой_альтератор
+
+
+hq-srv2.sh
+hq-cli2.1.sh
+chrony.isp.sh
+chronysshrt.sh (на роутерах и клиенте)
+chronysc.sh (сервера)
+
+isp
+timedatectl set-ntp 0
+
+
+br-srv2.1.sh
+
+генерируем ключи
+На BR-SRV:
+ssh-copy-id -p 2027 net_admin@192.168.3.1
+ssh-copy-id -p 2027 net_admin@192.168.1.1
+ssh-copy-id -p 2027 sshuser@192.168.1.2
+ssh-copy-id -p 2027 sshuser@192.168.2.2
+ansible all -m ping
+
+br-srvdock.sh
+
+hq-srvweb.sh
+
+routport.sh
+
+hq-cli
+apt-get install yandex-browser-stable -y
+
