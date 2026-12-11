@@ -1,0 +1,178 @@
+isp
+nano /etc/network/interfaces 
+auto eth0
+iface eth0 inet dhcp
+
+wget -qO isp.sh https://raw.githubusercontent.com/filinux36/demoekz/main/isp.sh && sed -i 's/\r$//' isp.sh && bash isp.sh
+
+
+hq-rtr
+nano /etc/network/interfaces
+auto eth0
+iface eth0 inet static
+address 172.16.1.2/28
+gateway 172.16.1.1
+
+nano /etc/resolv.conf
+nameserver 8.8.8.8
+
+wget -qO hq-rtr.sh https://raw.githubusercontent.com/filinux36/demoekz/main/hq-rtr.sh && sed -i 's/\r$//' hq-rtr.sh && bash hq-rtr.sh
+
+ip route add 192.168.3.0/28 via 10.0.0.2
+
+mcedit /etc/resolv.conf
+nameserver 8.8.8.8 ПОТОМ УБРАТЬ ОБЯЗАТЕЛЬНО ПОСЛЕ СКАЧИВАНИЯ и добавить nameserver 192.168.1.2
+
+прописать в /etc/resolv.conf первым номером nameserver 192.168.1.2 когда делаешь Dnsmasq (10 файл, последний) 
+
+
+br-rtr
+nano /etc/network/interfaces
+auto eth0
+iface eth0 inet static
+address 172.16.2.2/28
+gateway 172.16.2.1
+
+nano /etc/resolv.conf
+nameserver 8.8.8.8
+
+wget -qO br-rtr.sh https://raw.githubusercontent.com/filinux36/demoekz/main/br-rtr.sh && sed -i 's/\r$//' br-rtr.sh && bash br-rtr.sh
+
+ip route add 192.168.1.0/27 via 10.0.0.1
+ip route add 192.168.2.0/28 via 10.0.0.1
+
+прописать в /etc/resolv.conf первым номером nameserver 192.168.1.2 когда делаешь Dnsmasq (10 файл, последний) 
+
+
+hq-cli
+cd /etc/net/ifaces
+cp -r enp0s3/ enp0s3.200
+mcedit /etc/net/ifaces/enp0s3.200/options
+
+ОБЯЗЯТЕЛЬНЫЕ ПАРАМЕТРЫ
+BOOTPROTO=dhcp
+TYPE=vlan
+VID=200
+HOST=enp0s3
+DISABLED=no	 после этого на hq-rtr systemctl restart isc-dhcp-server
+
+mcedit /etc/resolv.conf
+nameserver 8.8.8.8 ПОТОМ УБРАТЬ ОБЯЗАТЕЛЬНО ПОСЛЕ СКАЧИВАНИЯ и добавить nameserver 192.168.1.2
+
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/hq-cli.sh && sed -i 's/\r$//' hq-cli.sh && bash hq-cli.sh
+
+hq-srv
+cd /etc/net/ifaces
+cp -r enp0s3/ enp0s3.100
+mcedit /etc/net/ifaces/enp0s3.100/options
+
+ОБЯЗЯТЕЛЬНЫЕ ПАРАМЕТРЫ
+BOOTPROTO=static
+TYPE=vlan
+VID=100
+HOST=enp0s3
+DISABLED=no
+
+cd /enp0s3.100
+echo 192.168.1.2/27 > ipv4address
+echo 'default via 192.168.1.1' > ipv4route
+
+mcedit /etc/resolv.conf
+nameserver 8.8.8.8 ПОТОМ УБРАТЬ ОБЯЗАТЕЛЬНО ПОСЛЕ СКАЧИВАНИЯ
+
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/hq-srv.sh && sed -i 's/\r$//' hq-srv.sh && bash hq-srv.sh
+
+в mcedit /etc/sudoers раскоментировать строчки WHEEL_USERS ALL =(ALL:ALL) NOPASSWD:ALL
+
+
+br-srv
+cd /etc/net/ifaces/enp0s3
+mcedit options
+
+ОБЯЗЯТЕЛЬНЫЕ ПАРАМЕТРЫ
+BOOTPROTO=static
+TYPE=eth
+NM_CONTROLLED=NO
+DISABLED=no
+
+echo 192.168.3.2/27 > ipv4address
+echo 'default via 192.168.3.1' > ipv4route
+
+mcedit /etc/resolv.conf
+nameserver 8.8.8.8 ПОТОМ УБРАТЬ ОБЯЗАТЕЛЬНО ПОСЛЕ СКАЧИВАНИЯ и добавить nameserver 192.168.1.2
+
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/br-srv.sh && sed -i 's/\r$//' br-srv.sh && bash br-srv.sh
+
+export EDITOR=mcedit
+crontab -e
+@reboot /bin/systemctl restart network + пустая строка
+
+в mcedit /etc/sudoers раскоментировать строчки WHEEL_USERS ALL =(ALL:ALL) NOPASSWD:ALL
+
+прописать в /etc/resolv.conf первым номером nameserver 192.168.1.2 когда делаешь Dnsmasq (10 файл, последний)
+
+
+
+---------------------------------------------------
+
+ЕСЛИ КРОНТАБЫ НЕ ВСТАЛИ ИСПОЛЬЗУЙ ЭТИ СКРИПТЫ
+Кронтабы на машинах посмотреть как добавить через crontab -l
+1. ISP (Провайдер)
+На ISP нужно добавить две задачи: восстановление правил 
+iptables
+ после перезагрузки и перезапуск сети.
+
+Выполните эту команду целиком (скопируйте и вставьте):
+
+bash
+(crontab -l 2>/dev/null; echo "@reboot /sbin/iptables-restore < /root/iptables_rules"; echo "@reboot /bin/systemctl restart network") | crontab -
+Проверка:
+
+bash
+crontab -l
+(Должны увидеть обе строки).
+
+🖥️ 2. HQ-RTR (Маршрутизатор HQ)
+На HQ-RTR те же две задачи. Выполните:
+
+bash
+(crontab -l 2>/dev/null; echo "@reboot /sbin/iptables-restore < /root/iptables_rules"; echo "@reboot /bin/systemctl restart network") | crontab -
+Проверка:
+
+bash
+crontab -l
+🖥️ 3. BR-RTR (Маршрутизатор BR)
+На BR-RTR аналогично:
+
+bash
+(crontab -l 2>/dev/null; echo "@reboot /sbin/iptables-restore < /root/iptables_rules"; echo "@reboot /bin/systemctl restart network") | crontab -
+----------------------------------------------------------
+
+
+ISP:
+
+wget -qO isp.sh https://raw.githubusercontent.com/filinux36/demoekz/main/isp.sh && sed -i 's/\r$//' isp.sh && bash isp.sh
+
+
+HQ-RTR:
+
+wget -qO hq-rtr.sh https://raw.githubusercontent.com/filinux36/demoekz/main/hq-rtr.sh && sed -i 's/\r$//' hq-rtr.sh && bash hq-rtr.sh
+
+BR-RTR:
+
+wget -qO br-rtr.sh https://raw.githubusercontent.com/filinux36/demoekz/main/br-rtr.sh && sed -i 's/\r$//' br-rtr.sh && bash br-rtr.sh
+
+🖥️ Для серверов (HQ-SRV, BR-SRV) — ALT Linux
+В ALT Linux wget часто отсутствует (вы это уже видели на BR-SRV). Там обязательно используйте curl.
+
+HQ-SRV:
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/hq-srv.sh && sed -i 's/\r$//' hq-srv.sh && bash hq-srv.sh
+
+BR-SRV:
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/br-srv.sh && sed -i 's/\r$//' br-srv.sh && bash br-srv.sh
+
+🖥️ Для клиента (HQ-CLI) — ALT Linux
+HQ-CLI:
+
+curl -O https://raw.githubusercontent.com/filinux36/demoekz/main/hq-cli.sh && sed -i 's/\r$//' hq-cli.sh && bash hq-cli.sh
+----------------------------------------------------------------------------------------
