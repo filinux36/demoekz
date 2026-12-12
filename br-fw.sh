@@ -1,29 +1,40 @@
 #!/bin/bash
-# BR-FW: hostname + базовые интерфейсы (NGFW/ViPNet — вручную)
 set -euo pipefail
 
-BACKUP_DIR="/root/setup_backup_$(date +%Y%m%d_%H%M%S)"
-
 log()  { echo -e "\e[32m[OK]\e[0m $*"; }
-warn() { echo -e "\e[33m[WARN]\e[0m $*"; }
 
-backup_file() {
-    local f="$1"
-    [ -f "$f" ] || return 0
-    mkdir -p "$BACKUP_DIR"
-    cp -a "$f" "$BACKUP_DIR/$(echo "$f" | tr '/' '_')" 2>/dev/null || true
-}
-
-add_interfaces_block() {
-    local marker="$1" block="$2" file="/etc/network/interfaces"
-    backup_file "$file"
-    if grep -qF "$marker" "$file" 2>/dev/null; then
-        warn "Блок '$marker' уже есть"
-        return 0
-    fi
-    printf '\n%s\n' "$block" >> "$file"
-    log "Добавлен блок '$marker'"
-}
-
+log "Настройка BR-FW..."
 hostnamectl set-hostname "br-fw.au-team.irpo"
-grep -q "br-fw.au-team.irpo" /etc/hosts || echo "127.
+grep -q "br-fw.au-team.irpo" /etc/hosts || echo "127.0.1.1 br-fw.au-team.irpo" >> /etc/hosts
+
+cat > /etc/network/interfaces <<EOF
+auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet static
+    address 10.10.10.2/30
+    gateway 10.10.10.1
+
+auto eth1
+iface eth1 inet static
+    address 192.168.3.1/28
+EOF
+
+systemctl restart networking
+
+sysctl -w net.ipv4.ip_forward=1
+grep -q '^net.ipv4.ip_forward=1' /etc/sysctl.conf || echo 'net.ipv4.ip_forward=1' >> /etc/sysctl.conf
+
+iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
+iptables -A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -m conntrack --ctstate INVALID -j DROP
+iptables -A FORWARD -i eth1 -o eth0 -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth1 -j ACCEPT
+iptables -A FORWARD -p gre -j ACCEPT
+iptables -A INPUT -p gre -j ACCEPT
+
+iptables-save > /root/iptables_rules
+(crontab -l 2>/dev/null; echo "@reboot /sbin/iptables-restore < /root/iptables_rules") | crontab -
+
+log "BR-FW настроен (внутренний 192.168.3.1, внешний 10.10.10.2)"
