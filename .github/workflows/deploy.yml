@@ -10,137 +10,42 @@ jobs:
     runs-on: self-hosted
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Download and deploy scripts via SSH/SCP
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -e
 
-      # ===== HQ-RTR (порт 22, net_admin) =====
-      - name: Copy to HQ-RTR
-        uses: appleboy/scp-action@v1
-        with:
-          host: 172.16.1.2
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          source: "*.sh"
-          target: "/home/net_admin/scripts/"
+          # 1. Настройка SSH-ключа из секретов GitHub
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
 
-      - name: Run on HQ-RTR
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 172.16.1.2
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            cd /home/net_admin/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
+          # 2. Скачивание и распаковка репозитория без Node.js
+          rm -rf demoekz-main main.zip
+          curl -sL https://github.com/filinux36/demoekz/archive/refs/heads/main.zip -o main.zip
+          python3 -m zipfile -e main.zip .
+          cd demoekz-main
+          sed -i 's/\r$//' *.sh
+          chmod +x *.sh
 
-      # ===== BR-RTR (порт 22, net_admin) =====
-      - name: Copy to BR-RTR
-        uses: appleboy/scp-action@v1
-        with:
-          host: 10.10.10.1
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          source: "*.sh"
-          target: "/home/net_admin/scripts/"
+          # Функция для копирования и запуска скриптов на машине
+          deploy_to_vm() {
+            local HOST=$1
+            local PORT=$2
+            local USER=$3
+            local DIR="/home/${USER}/scripts"
 
-      - name: Run on BR-RTR
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 10.10.10.1
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            cd /home/net_admin/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
+            echo "===== Deploying to ${USER}@${HOST}:${PORT} ====="
+            ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=no "${USER}@${HOST}" "mkdir -p ${DIR}"
+            scp -i ~/.ssh/deploy_key -P "$PORT" -o StrictHostKeyChecking=no *.sh "${USER}@${HOST}:${DIR}/"
+            ssh -i ~/.ssh/deploy_key -p "$PORT" -o StrictHostKeyChecking=no "${USER}@${HOST}" "cd ${DIR} && for f in *.sh; do sudo bash \"\$f\" || true; done"
+          }
 
-      # ===== BR-FW (порт 22, net_admin) =====
-      - name: Copy to BR-FW
-        uses: appleboy/scp-action@v1
-        with:
-          host: 10.0.0.2
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          source: "*.sh"
-          target: "/home/net_admin/scripts/"
-
-      - name: Run on BR-FW
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 10.0.0.2
-          username: net_admin
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            cd /home/net_admin/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
-
-      # ===== HQ-SRV (порт 2027, sshuser) =====
-      - name: Copy to HQ-SRV
-        uses: appleboy/scp-action@v1
-        with:
-          host: 192.168.1.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 2027
-          source: "*.sh"
-          target: "/home/sshuser/scripts/"
-
-      - name: Run on HQ-SRV
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 192.168.1.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 2027
-          script: |
-            cd /home/sshuser/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
-
-      # ===== BR-SRV (порт 2027, sshuser) =====
-      - name: Copy to BR-SRV
-        uses: appleboy/scp-action@v1
-        with:
-          host: 192.168.3.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 2027
-          source: "*.sh"
-          target: "/home/sshuser/scripts/"
-
-      - name: Run on BR-SRV
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 192.168.3.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 2027
-          script: |
-            cd /home/sshuser/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
-
-      # ===== HQ-CLI (порт 22, sshuser) =====
-      - name: Copy to HQ-CLI
-        uses: appleboy/scp-action@v1
-        with:
-          host: 192.168.2.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          source: "*.sh"
-          target: "/home/sshuser/scripts/"
-
-      - name: Run on HQ-CLI
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 192.168.2.2
-          username: sshuser
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: 22
-          script: |
-            cd /home/sshuser/scripts
-            for f in *.sh; do sudo bash "$f" || true; done
+          # 3. Раздача на все машины по порядку
+          deploy_to_vm "172.16.1.2"  "22"   "net_admin"  # HQ-RTR
+          deploy_to_vm "10.10.10.1"  "22"   "net_admin"  # BR-RTR
+          deploy_to_vm "10.0.0.2"    "22"   "net_admin"  # BR-FW
+          deploy_to_vm "192.168.1.2" "2027" "sshuser"    # HQ-SRV
+          deploy_to_vm "192.168.3.2" "2027" "sshuser"    # BR-SRV
+          deploy_to_vm "192.168.2.2" "22"   "sshuser"    # HQ-CLI
