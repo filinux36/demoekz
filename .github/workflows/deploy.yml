@@ -1,0 +1,146 @@
+name: Deploy and run scripts on all machines
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ===== HQ-RTR (порт 22, net_admin) =====
+      - name: Copy to HQ-RTR
+        uses: appleboy/scp-action@v1
+        with:
+          host: 172.16.1.2
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "*.sh"
+          target: "/home/net_admin/scripts/"
+
+      - name: Run on HQ-RTR
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 172.16.1.2
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            cd /home/net_admin/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
+
+      # ===== BR-RTR (порт 22, net_admin) =====
+      - name: Copy to BR-RTR
+        uses: appleboy/scp-action@v1
+        with:
+          host: 10.10.10.1
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "*.sh"
+          target: "/home/net_admin/scripts/"
+
+      - name: Run on BR-RTR
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 10.10.10.1
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            cd /home/net_admin/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
+
+      # ===== BR-FW (порт 22, net_admin) =====
+      - name: Copy to BR-FW
+        uses: appleboy/scp-action@v1
+        with:
+          host: 10.0.0.2
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "*.sh"
+          target: "/home/net_admin/scripts/"
+
+      - name: Run on BR-FW
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 10.0.0.2
+          username: net_admin
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            cd /home/net_admin/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
+
+      # ===== HQ-SRV (порт 2027, sshuser) =====
+      - name: Copy to HQ-SRV
+        uses: appleboy/scp-action@v1
+        with:
+          host: 192.168.1.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 2027
+          source: "*.sh"
+          target: "/home/sshuser/scripts/"
+
+      - name: Run on HQ-SRV
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 192.168.1.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 2027
+          script: |
+            cd /home/sshuser/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
+
+      # ===== BR-SRV (порт 2027, sshuser) =====
+      - name: Copy to BR-SRV
+        uses: appleboy/scp-action@v1
+        with:
+          host: 192.168.3.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 2027
+          source: "*.sh"
+          target: "/home/sshuser/scripts/"
+
+      - name: Run on BR-SRV
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 192.168.3.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 2027
+          script: |
+            cd /home/sshuser/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
+
+      # ===== HQ-CLI (порт 22, sshuser) =====
+      - name: Copy to HQ-CLI
+        uses: appleboy/scp-action@v1
+        with:
+          host: 192.168.2.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "*.sh"
+          target: "/home/sshuser/scripts/"
+
+      - name: Run on HQ-CLI
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 192.168.2.2
+          username: sshuser
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            cd /home/sshuser/scripts
+            for f in *.sh; do sudo bash "$f" || true; done
